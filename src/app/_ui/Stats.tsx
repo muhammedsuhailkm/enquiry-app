@@ -288,15 +288,16 @@ function daysSince(iso: string) {
   return Math.max(0, Math.round((today - start) / 86_400_000));
 }
 
-function Since({ iso, className = "" }: { iso: string; className?: string }) {
+function Since({ iso, align = "start" }: { iso: string; align?: "start" | "end" }) {
   const n = daysSince(iso);
   return (
-    <div className={`grid shrink-0 ${className}`}>
+    <div className={`grid shrink-0 gap-1 ${align === "end" ? "justify-items-end text-right" : "justify-items-start"}`}>
       {/* Local date (the timestamp's UTC date can be a day off). */}
       <span className="font-medium tabular-nums">
         {new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })}
       </span>
-      <span className="text-xs text-muted-foreground tabular-nums">
+      {/* Blue tag, same shape as the product (work type) tag. */}
+      <span className="inline-flex w-fit items-center rounded-md border border-tag-since-border bg-tag-since-bg px-2 py-0.5 text-xs font-semibold text-tag-since-fg tabular-nums">
         {n === 0 ? "Today" : n === 1 ? "Yesterday" : `${n} days ago`}
       </span>
     </div>
@@ -340,7 +341,7 @@ function PipelineTable({ title, description, empty, rows }: { title: string; des
                 <li key={r.id} className="relative grid gap-2 py-3 first:pt-0 last:pb-0">
                   <div className="flex items-start justify-between gap-3">
                     <ClientCell r={r} stretch />
-                    <Since iso={r.since} className="text-right" />
+                    <Since iso={r.since} align="end" />
                   </div>
                   <WorkTypeTags items={productTags(r)} max={3} />
                 </li>

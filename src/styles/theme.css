@@ -100,6 +100,10 @@
   --color-tag-quote-bg: var(--tag-quote-bg);
   --color-tag-quote-fg: var(--tag-quote-fg);
   --color-tag-quote-border: var(--tag-quote-border);
+  /* dashboard "N days ago" (blue, same shape as the work type tag) */
+  --color-tag-since-bg: var(--tag-since-bg);
+  --color-tag-since-fg: var(--tag-since-fg);
+  --color-tag-since-border: var(--tag-since-border);
 
   /* dashboard KPI cards: coloured title + solid icon badge */
   --color-kpi-blue: var(--kpi-blue);
@@ -206,6 +210,9 @@
   --tag-quote-bg: oklch(0.968 0.007 247.896);
   --tag-quote-fg: oklch(0.372 0.044 257.287);
   --tag-quote-border: oklch(0.869 0.022 252.894);
+  --tag-since-bg: var(--status-received-bg);
+  --tag-since-fg: var(--status-received-fg);
+  --tag-since-border: var(--status-received-border);
 
   --kpi-blue: oklch(0.546 0.245 262.881);
   --kpi-blue-fg: oklch(0.424 0.199 265.638);
@@ -308,6 +315,9 @@
   --tag-quote-bg: oklch(1 0 0 / 7%);
   --tag-quote-fg: oklch(0.869 0.022 252.894);
   --tag-quote-border: oklch(1 0 0 / 20%);
+  --tag-since-bg: var(--status-received-bg);
+  --tag-since-fg: var(--status-received-fg);
+  --tag-since-border: var(--status-received-border);
 
   --kpi-blue: oklch(0.623 0.214 259.815);
   --kpi-blue-fg: oklch(0.809 0.105 251.813);
