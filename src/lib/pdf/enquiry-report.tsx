@@ -3,6 +3,7 @@
 // from `npm run lint:colors`, which guards the light/dark UI theme.
 import { Document, Font, Image, Page, StyleSheet, Text, View } from "@react-pdf/renderer";
 import type { CompanyInfo } from "../company";
+import { WON_STATUSES, type EnquiryStatus } from "../constants";
 
 // Wrap whole words only (no "Sports Infra-structure" hyphenation).
 Font.registerHyphenationCallback((word) => [word]);
@@ -15,7 +16,7 @@ export type ReportRow = {
   salesperson: string;
   workTypes: string;
   category: string;
-  status: string; // RECEIVED | QUOTED | ACCEPTED | REJECTED | CANCELLED
+  status: string; // an EnquiryStatus (RECEIVED | QUOTED | IN_PROGRESS | ON_HOLD | COMPLETED | REJECTED | CANCELLED)
   statusLabel: string;
   leadSource: string;
 };
@@ -25,7 +26,7 @@ export type ReportData = {
   logo: Buffer | null;
   generatedAt: string;
   filters: string;
-  counts: { total: number; RECEIVED: number; QUOTED: number; ACCEPTED: number; REJECTED: number; CANCELLED: number };
+  counts: Record<EnquiryStatus, number> & { total: number };
   rows: ReportRow[];
 };
 
@@ -41,7 +42,9 @@ const C = {
 const STATUS_COLOR: Record<string, string> = {
   RECEIVED: "#2563eb",
   QUOTED: "#b45309",
-  ACCEPTED: "#047857",
+  IN_PROGRESS: "#0e7490",
+  ON_HOLD: "#7e22ce",
+  COMPLETED: "#047857",
   REJECTED: "#dc2626",
   CANCELLED: "#6b7280",
 };
@@ -143,8 +146,9 @@ function Kpi({ label, value, sub, bg, fg }: { label: string; value: string | num
 
 export function EnquiryReport({ company, logo, generatedAt, filters, counts, rows }: ReportData) {
   const open = counts.RECEIVED + counts.QUOTED;
-  const decided = counts.ACCEPTED + counts.REJECTED;
-  const winRate = decided ? `${Math.round((counts.ACCEPTED / decided) * 1000) / 10}%` : "—";
+  const won = WON_STATUSES.reduce((n, st) => n + counts[st], 0); // accepted: in progress, on hold or completed
+  const decided = won + counts.REJECTED;
+  const winRate = decided ? `${Math.round((won / decided) * 1000) / 10}%` : "—";
   const contactLines = [
     [company.phone && `Tel: ${company.phone}`, company.email && `Email: ${company.email}`].filter(Boolean).join("  |  "),
     [company.website && `Web: ${company.website}`, company.address].filter(Boolean).join("  |  "),
@@ -189,7 +193,7 @@ export function EnquiryReport({ company, logo, generatedAt, filters, counts, row
           <View style={s.kpis}>
             <Kpi label="Total Enquiries" value={counts.total} bg="#eef2fb" fg={C.brand} />
             <Kpi label="Open" value={open} sub={`Received ${counts.RECEIVED}  ·  Quoted ${counts.QUOTED}`} bg="#fef3c7" fg="#92400e" />
-            <Kpi label="Won" value={counts.ACCEPTED} sub={`Win rate ${winRate}`} bg="#ecfdf5" fg="#047857" />
+            <Kpi label="Won" value={won} sub={`Win rate ${winRate}`} bg="#ecfdf5" fg="#047857" />
             <Kpi label="Lost" value={counts.REJECTED} bg="#fef2f2" fg="#b91c1c" />
             <Kpi label="Cancelled" value={counts.CANCELLED} bg="#f3f4f6" fg="#4b5563" />
           </View>

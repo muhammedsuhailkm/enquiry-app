@@ -130,7 +130,7 @@ model Enquiry {
   createdByName        String    @db.VarChar(100)
   createdByDesignation String    @db.VarChar(100)
   salespersonId        Int
-  status               String    @default("RECEIVED") @db.VarChar(20) // RECEIVED | QUOTED | ACCEPTED | REJECTED | CANCELLED
+  status               String    @default("RECEIVED") @db.VarChar(20) // RECEIVED | QUOTED | IN_PROGRESS | ON_HOLD | COMPLETED | REJECTED | CANCELLED
   revisionNo           Int       @default(0)
   quoteNo              String?   @db.VarChar(50) // current quotation number in Zoho (set when quoted / revised)
   lostReason           String?   @db.VarChar(500)

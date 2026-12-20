@@ -1,7 +1,18 @@
 "use client";
 import { useState } from "react";
 import { toast } from "sonner";
-import { CheckCircle2, ChevronDown, CircleSlash, FileText, RefreshCw, RotateCcw, XCircle } from "lucide-react";
+import {
+  CheckCircle2,
+  ChevronDown,
+  CircleCheckBig,
+  CirclePause,
+  CirclePlay,
+  CircleSlash,
+  FileText,
+  RefreshCw,
+  RotateCcw,
+  XCircle,
+} from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -31,7 +42,9 @@ import { api, errMsg, type Json } from "./api";
 const BADGE: Record<string, string> = {
   RECEIVED: "border-status-received-border bg-status-received-bg text-status-received-fg",
   QUOTED: "border-status-quoted-border bg-status-quoted-bg text-status-quoted-fg",
-  ACCEPTED: "border-status-accepted-border bg-status-accepted-bg text-status-accepted-fg",
+  IN_PROGRESS: "border-status-progress-border bg-status-progress-bg text-status-progress-fg",
+  ON_HOLD: "border-status-hold-border bg-status-hold-bg text-status-hold-fg",
+  COMPLETED: "border-status-completed-border bg-status-completed-bg text-status-completed-fg",
   REJECTED: "border-status-rejected-border bg-status-rejected-bg text-status-rejected-fg",
   CANCELLED: "border-status-cancelled-border bg-status-cancelled-bg text-status-cancelled-fg",
 };
@@ -39,7 +52,9 @@ const BADGE: Record<string, string> = {
 const SHORT: Record<string, string> = {
   RECEIVED: "Received",
   QUOTED: "Quoted",
-  ACCEPTED: "Accepted",
+  IN_PROGRESS: "In progress",
+  ON_HOLD: "On hold",
+  COMPLETED: "Completed",
   REJECTED: "Rejected",
   CANCELLED: "Cancelled",
 };
@@ -48,7 +63,9 @@ const SHORT: Record<string, string> = {
 export const STATUS_COLOR: Record<string, string> = {
   RECEIVED: "var(--chart-1)",
   QUOTED: "var(--chart-2)",
-  ACCEPTED: "var(--chart-3)",
+  IN_PROGRESS: "var(--chart-6)",
+  ON_HOLD: "var(--chart-7)",
+  COMPLETED: "var(--chart-3)",
   REJECTED: "var(--chart-4)",
   CANCELLED: "var(--chart-5)",
 };
@@ -68,20 +85,30 @@ export function StatusBadge({ status, revisionNo = 0, className }: { status: str
 
 // ---------- status change ----------
 
-type Action = "QUOTE" | "REVISE" | "ACCEPT" | "REJECT" | "CANCEL" | "REOPEN";
+type Action = "QUOTE" | "REVISE" | "ACCEPT" | "REJECT" | "CANCEL" | "HOLD" | "RESUME" | "COMPLETE" | "REOPEN";
 
 const ACTIONS: Record<Action, { label: string; hint: string; icon: React.ElementType; tone: string }> = {
   QUOTE: { label: "Mark as quoted", hint: "Quotation sent · Zoho quote no. required", icon: FileText, tone: "text-status-quoted-fg" },
   REVISE: { label: "Revise quote", hint: "Next revision · confirm Zoho quote no.", icon: RefreshCw, tone: "text-status-quoted-fg" },
-  ACCEPT: { label: "Mark as accepted", hint: "Won · closes the enquiry", icon: CheckCircle2, tone: "text-status-accepted-fg" },
+  ACCEPT: { label: "Mark as accepted", hint: "Won · project moves to In progress", icon: CheckCircle2, tone: "text-status-progress-fg" },
   REJECT: { label: "Mark as rejected", hint: "Lost · reason required", icon: XCircle, tone: "text-status-rejected-fg" },
   CANCEL: { label: "Cancel enquiry", hint: "No response · reason required", icon: CircleSlash, tone: "text-status-cancelled-fg" },
+  HOLD: { label: "Put on hold", hint: "Pause the project", icon: CirclePause, tone: "text-status-hold-fg" },
+  RESUME: { label: "Resume project", hint: "Back to In progress", icon: CirclePlay, tone: "text-status-progress-fg" },
+  COMPLETE: { label: "Mark as completed", hint: "Project finished · closes it", icon: CircleCheckBig, tone: "text-status-completed-fg" },
   REOPEN: { label: "Reopen enquiry", hint: "Admin only · reason required", icon: RotateCcw, tone: "text-status-received-fg" },
 };
 
+/** Cancelling a running / paused project reads differently from cancelling an enquiry. */
+const PROJECT_CANCEL = { label: "Cancel project", hint: "Project stopped · reason required" };
+const isProject = (status: string) => status === "IN_PROGRESS" || status === "ON_HOLD";
+function actionMeta(action: Action, status: string) {
+  return action === "CANCEL" && isProject(status) ? { ...ACTIONS.CANCEL, ...PROJECT_CANCEL } : ACTIONS[action];
+}
+
 /** Only these actions ask for a reason (REOPEN is admin-only and its API also requires one). */
 const NEEDS_REASON: Action[] = ["REJECT", "CANCEL", "REOPEN"];
-const CLOSING: Action[] = ["ACCEPT", "REJECT", "CANCEL"];
+const CLOSING: Action[] = ["COMPLETE", "REJECT", "CANCEL"];
 /** Quoting and revising record the Zoho quote number (required, also enforced by the API). */
 const NEEDS_QUOTE: Action[] = ["QUOTE", "REVISE"];
 
@@ -131,11 +158,11 @@ export function StatusControl({
         await api(`/api/enquiries/${enquiry.id}/status`, "POST", {
           to: pick.to,
           lostReason: pick.action === "REJECT" ? r : undefined,
-          // Cancel needs a reason; quote / revise take optional notes.
-          remarks: pick.action === "CANCEL" || NEEDS_QUOTE.includes(pick.action) ? r || undefined : undefined,
+          // Cancel needs a reason; quote / revise / hold take optional notes.
+          remarks: pick.action === "CANCEL" || pick.action === "HOLD" || NEEDS_QUOTE.includes(pick.action) ? r || undefined : undefined,
           quoteNo: NEEDS_QUOTE.includes(pick.action) ? q : undefined,
         });
-      toast.success(`${enquiry.enquiryNo}: ${ACTIONS[pick.action].label.toLowerCase()}`);
+      toast.success(`${enquiry.enquiryNo}: ${actionMeta(pick.action, enquiry.status).label.toLowerCase()}`);
       setPick(null);
       onDone();
     } catch (err) {
@@ -145,7 +172,7 @@ export function StatusControl({
     }
   }
 
-  const meta = pick ? ACTIONS[pick.action] : null;
+  const meta = pick ? actionMeta(pick.action, enquiry.status) : null;
   const nextRev = (enquiry.revisionNo ?? 0) + 1;
 
   return (
@@ -174,7 +201,7 @@ export function StatusControl({
           </DropdownMenuLabel>
           <DropdownMenuSeparator />
           {actions.map((a) => {
-            const m = ACTIONS[a.action];
+            const m = actionMeta(a.action, enquiry.status);
             const Icon = m.icon;
             return (
               <DropdownMenuItem key={a.action} onSelect={() => open(a)} className="items-start gap-3 py-2">
@@ -199,6 +226,7 @@ export function StatusControl({
                   {enquiry.enquiryNo} is currently {statusText(enquiry.status, enquiry.revisionNo)}.
                   {CLOSING.includes(pick.action) && " This closes the enquiry; only an admin can reopen it."}
                   {pick.action === "REVISE" && " The revision number goes up by one."}
+                  {pick.action === "ACCEPT" && " The quote is won and the project moves to In progress."}
                 </DialogDescription>
               </DialogHeader>
 
@@ -263,7 +291,27 @@ export function StatusControl({
                     required
                     rows={3}
                     maxLength={1000}
-                    placeholder={pick.action === "CANCEL" ? "e.g. No response after 3 follow-ups" : "Why is this being reopened?"}
+                    placeholder={
+                      pick.action === "REOPEN"
+                        ? "Why is this being reopened?"
+                        : isProject(enquiry.status)
+                          ? "e.g. Client stopped the project"
+                          : "e.g. No response after 3 follow-ups"
+                    }
+                    value={reason}
+                    onChange={(e) => setReason(e.target.value)}
+                  />
+                </div>
+              )}
+              {pick.action === "HOLD" && (
+                <div className="grid gap-2">
+                  <Label htmlFor="reason">Reason</Label>
+                  <Textarea
+                    id="reason"
+                    autoFocus
+                    rows={2}
+                    maxLength={1000}
+                    placeholder="Optional, e.g. Site not ready, waiting for client approval"
                     value={reason}
                     onChange={(e) => setReason(e.target.value)}
                   />

@@ -4,25 +4,40 @@ import { badRequest, conflict, forbidden, notFound, type CurrentUser } from "./a
 import { enquiryScope, isAdmin } from "./authz";
 import { CLOSED_STATUSES, TRANSITIONS, type EnquiryStatus } from "./constants";
 
-export type StatusAction = "QUOTE" | "REVISE" | "ACCEPT" | "REJECT" | "CANCEL" | "REOPEN";
+export type StatusAction =
+  | "QUOTE"
+  | "REVISE"
+  | "ACCEPT"
+  | "REJECT"
+  | "CANCEL"
+  | "HOLD"
+  | "RESUME"
+  | "COMPLETE"
+  | "REOPEN";
+
+/** Which UI action a move from -> to is (the same target can mean different things). */
+function actionFor(from: EnquiryStatus, to: EnquiryStatus): StatusAction {
+  switch (to) {
+    case "QUOTED":
+      return from === "QUOTED" ? "REVISE" : "QUOTE";
+    case "IN_PROGRESS":
+      return from === "ON_HOLD" ? "RESUME" : "ACCEPT";
+    case "ON_HOLD":
+      return "HOLD";
+    case "COMPLETED":
+      return "COMPLETE";
+    case "REJECTED":
+      return "REJECT";
+    default:
+      return "CANCEL";
+  }
+}
 
 /** UI-facing list of actions allowed for this user on this enquiry right now. */
 export function allowedActions(user: CurrentUser, status: string): { action: StatusAction; to: string }[] {
   const s = status as EnquiryStatus;
   if (CLOSED_STATUSES.includes(s)) return isAdmin(user) ? [{ action: "REOPEN", to: "REOPEN" }] : [];
-  return (TRANSITIONS[s] ?? []).map((to) => ({
-    to,
-    action:
-      to === "QUOTED"
-        ? s === "QUOTED"
-          ? "REVISE"
-          : "QUOTE"
-        : to === "ACCEPTED"
-          ? "ACCEPT"
-          : to === "REJECTED"
-            ? "REJECT"
-            : "CANCEL",
-  }));
+  return (TRANSITIONS[s] ?? []).map((to) => ({ to, action: actionFor(s, to) }));
 }
 
 /**

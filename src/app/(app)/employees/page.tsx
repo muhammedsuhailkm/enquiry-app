@@ -36,8 +36,9 @@ import { api, errMsg, qs, type Json } from "../../_ui/api";
 import { DateRangeFilter, PageHeader, type Range } from "../../_ui/PageHeader";
 import { initials, useMe } from "../../_ui/useMe";
 
+// won = accepted quotes (in progress + on hold + completed), computed by the API.
 const perfConfig = {
-  ACCEPTED: { label: "Won", color: "var(--chart-3)" },
+  won: { label: "Won", color: "var(--chart-3)" },
   REJECTED: { label: "Lost", color: "var(--chart-4)" },
 } satisfies ChartConfig;
 
@@ -194,7 +195,7 @@ export default function EmployeesPage() {
     const t = search.trim().toLowerCase();
     return !t || u.name.toLowerCase().includes(t) || u.email.toLowerCase().includes(t) || u.designation.toLowerCase().includes(t);
   });
-  const chartData = perf.filter((p) => p.ACCEPTED + p.REJECTED > 0);
+  const chartData = perf.filter((p) => p.won + p.REJECTED > 0);
   const activeCount = (users ?? []).filter((u) => u.isActive).length;
 
   async function toggleActive(u: Json) {
@@ -283,7 +284,7 @@ export default function EmployeesPage() {
                 <XAxis dataKey="name" tickLine={false} axisLine={false} tickMargin={8} interval={0} />
                 <YAxis allowDecimals={false} tickLine={false} axisLine={false} width={32} />
                 <ChartTooltip cursor={false} content={<ChartTooltipContent indicator="dashed" />} />
-                <Bar dataKey="ACCEPTED" fill="var(--color-ACCEPTED)" radius={4} />
+                <Bar dataKey="won" fill="var(--color-won)" radius={4} />
                 <Bar dataKey="REJECTED" fill="var(--color-REJECTED)" radius={4} />
                 <ChartLegend content={<ChartLegendContent />} />
               </BarChart>
@@ -367,7 +368,7 @@ export default function EmployeesPage() {
                   </TableCell>
                   <TableCell className="text-right tabular-nums">{p?.total ?? 0}</TableCell>
                   <TableCell className="text-right tabular-nums max-xl:hidden">{p?.open ?? 0}</TableCell>
-                  <TableCell className="text-right tabular-nums">{p?.ACCEPTED ?? 0}</TableCell>
+                  <TableCell className="text-right tabular-nums">{p?.won ?? 0}</TableCell>
                   <TableCell className="text-right tabular-nums">{p?.REJECTED ?? 0}</TableCell>
                   <TableCell className="text-right tabular-nums max-xl:hidden">{p && p.total ? `${p.conversionRate}%` : "—"}</TableCell>
                   <TableCell className="text-right font-medium tabular-nums">{p && p.total ? `${p.winRate}%` : "—"}</TableCell>
@@ -425,7 +426,7 @@ export default function EmployeesPage() {
                   <dl className="grid grid-cols-4 gap-2 rounded-xl bg-muted/60 p-3 text-center">
                     {[
                       ["Total", p?.total ?? 0],
-                      ["Won", p?.ACCEPTED ?? 0],
+                      ["Won", p?.won ?? 0],
                       ["Lost", p?.REJECTED ?? 0],
                       ["Win rate", p && p.total ? `${p.winRate}%` : "—"],
                     ].map(([label, value]) => (

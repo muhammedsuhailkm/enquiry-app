@@ -2,7 +2,8 @@ import "server-only";
 import { prisma } from "./db";
 import { Prisma } from "@/generated/prisma/client";
 import { dateRange, isoToDate } from "./dates";
-import { ENQUIRY_STATUSES, type EnquiryStatus } from "./constants";
+import { ENQUIRY_STATUSES, WON_STATUSES, type EnquiryStatus } from "./constants";
+import { groupWorkScope, subWorkTypesSelect, workTypesSelect } from "./work-scope";
 
 export type AnalyticsFilter = { salespersonId?: number; from?: string; to?: string };
 
@@ -11,16 +12,21 @@ type Counts = Record<EnquiryStatus, number> & { total: number };
 const pct = (n: number, d: number) => (d ? Math.round((n / d) * 1000) / 10 : 0);
 
 function emptyCounts(): Counts {
-  return { total: 0, RECEIVED: 0, QUOTED: 0, ACCEPTED: 0, REJECTED: 0, CANCELLED: 0 };
+  return { total: 0, ...Object.fromEntries(ENQUIRY_STATUSES.map((s) => [s, 0])) } as Counts;
 }
 
-/** conversion = won / all closed; win rate = won / (won + lost) - cancelled excluded. */
+/**
+ * won = quote accepted (in progress, on hold or completed); closed (decided) = everything past
+ * the enquiry stage. conversion = won / all closed; win rate = won / (won + lost) - cancelled excluded.
+ */
 function withRates(c: Counts) {
+  const won = WON_STATUSES.reduce((n, s) => n + c[s], 0);
   return {
     ...c,
     open: c.RECEIVED + c.QUOTED,
-    conversionRate: pct(c.ACCEPTED, c.ACCEPTED + c.REJECTED + c.CANCELLED),
-    winRate: pct(c.ACCEPTED, c.ACCEPTED + c.REJECTED),
+    won,
+    conversionRate: pct(won, won + c.REJECTED + c.CANCELLED),
+    winRate: pct(won, won + c.REJECTED),
   };
 }
 
@@ -51,7 +57,7 @@ export async function dashboard(f: AnalyticsFilter) {
   const [byStatus, revisions, byLead, byWork, byCat, lost, monthly, leads, works, cats] = await Promise.all([
     prisma.enquiry.groupBy({ by: ["status"], where, _count: { _all: true } }),
     prisma.enquiry.aggregate({
-      where: { ...where, status: { in: ["ACCEPTED", "REJECTED"] } },
+      where: { ...where, status: { in: [...WON_STATUSES, "REJECTED"] } },
       _avg: { revisionNo: true },
     }),
     prisma.enquiry.groupBy({ by: ["leadSourceId", "status"], where, _count: { _all: true } }),
@@ -72,7 +78,7 @@ export async function dashboard(f: AnalyticsFilter) {
 
   const totals = emptyCounts();
   for (const r of byStatus) {
-    totals[r.status as EnquiryStatus] += r._count._all;
+    if ((ENQUIRY_STATUSES as readonly string[]).includes(r.status)) totals[r.status as EnquiryStatus] += r._count._all;
     totals.total += r._count._all;
   }
 
@@ -123,14 +129,14 @@ async function byWorkType(f: AnalyticsFilter) {
   return rows.map((r) => ({ key: Number(r.key), status: r.status, count: Number(r.count) }));
 }
 
-/** Enquiries vs wins per month (raw SQL: groupBy can't group by month of a date). */
+/** Enquiries vs wins per month (raw SQL: groupBy can't group by month of a date). `accepted` = won. */
 async function monthlyTrend(f: AnalyticsFilter) {
   const rows = await prisma.$queryRaw<
     { y: number; m: number; total: number; accepted: number; rejected: number; cancelled: number }[]
   >`
     SELECT EXTRACT(YEAR FROM e."enquiryDate")::int AS y, EXTRACT(MONTH FROM e."enquiryDate")::int AS m,
            COUNT(*) AS total,
-           COUNT(*) FILTER (WHERE e."status" = 'ACCEPTED')  AS accepted,
+           COUNT(*) FILTER (WHERE e."status" IN (${Prisma.join([...WON_STATUSES])})) AS accepted,
            COUNT(*) FILTER (WHERE e."status" = 'REJECTED')  AS rejected,
            COUNT(*) FILTER (WHERE e."status" = 'CANCELLED') AS cancelled
     FROM "Enquiry" e
@@ -154,7 +160,7 @@ export async function employeePerformance(f: Omit<AnalyticsFilter, "salespersonI
     prisma.enquiry.groupBy({ by: ["salespersonId", "status"], where, _count: { _all: true } }),
     prisma.enquiry.groupBy({
       by: ["salespersonId"],
-      where: { ...where, status: { in: ["ACCEPTED", "REJECTED"] } },
+      where: { ...where, status: { in: [...WON_STATUSES, "REJECTED"] } },
       _avg: { revisionNo: true },
     }),
     prisma.user.findMany({
@@ -173,7 +179,53 @@ export async function employeePerformance(f: Omit<AnalyticsFilter, "salespersonI
       ...withRates(counts.get(u.id) ?? emptyCounts()),
       avgRevisions: round1(avgRev.get(u.id) ?? 0),
     }))
-    .sort((a, b) => b.ACCEPTED - a.ACCEPTED || b.total - a.total);
+    .sort((a, b) => b.won - a.won || b.total - a.total);
+}
+
+/**
+ * Dashboard work lists (same filters as the KPIs, so each table's row count matches its status count):
+ * quotes waiting for the customer's decision, and accepted projects that are running.
+ */
+export async function pipeline(f: AnalyticsFilter) {
+  const [quotesPending, inProgress] = await Promise.all([statusList(f, "QUOTED"), statusList(f, "IN_PROGRESS")]);
+  return { quotesPending, inProgress };
+}
+
+/**
+ * Enquiries currently in `status`, longest waiting first. `since` = the latest event that put the
+ * enquiry in this status (quote / revision, acceptance / resume, or an admin reopen).
+ */
+async function statusList(f: AnalyticsFilter, status: EnquiryStatus) {
+  const rows = await prisma.enquiry.findMany({
+    where: { ...baseWhere(f), status },
+    select: {
+      id: true,
+      enquiryNo: true,
+      updatedAt: true,
+      customer: { select: { name: true, companyName: true } },
+      workTypes: workTypesSelect,
+      subWorkTypes: subWorkTypesSelect,
+      history: {
+        where: { toStatus: status },
+        orderBy: [{ changedAt: "desc" }, { id: "desc" }],
+        take: 1,
+        select: { changedAt: true },
+      },
+    },
+  });
+
+  return rows
+    .map((r) => ({
+      id: r.id,
+      enquiryNo: r.enquiryNo,
+      customer: r.customer,
+      // Products = the selected sub work types (Vinyl Flooring, ...); a work type with none picked counts as itself.
+      products: groupWorkScope(r.workTypes, r.subWorkTypes).flatMap((t) =>
+        t.subWorkTypes.length ? t.subWorkTypes.map((s) => s.name) : [t.name],
+      ),
+      since: (r.history[0]?.changedAt ?? r.updatedAt).toISOString(),
+    }))
+    .sort((a, b) => a.since.localeCompare(b.since) || a.id - b.id);
 }
 
 const round1 = (n: number) => Math.round(n * 10) / 10;

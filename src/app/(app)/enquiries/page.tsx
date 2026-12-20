@@ -40,7 +40,9 @@ const TABS = [
   { value: "all", label: "All", key: "total" },
   { value: "RECEIVED", label: "Received", key: "RECEIVED" },
   { value: "QUOTED", label: "Quoted", key: "QUOTED" },
-  { value: "ACCEPTED", label: "Accepted", key: "ACCEPTED" },
+  { value: "IN_PROGRESS", label: "In progress", key: "IN_PROGRESS" },
+  { value: "ON_HOLD", label: "On hold", key: "ON_HOLD" },
+  { value: "COMPLETED", label: "Completed", key: "COMPLETED" },
   { value: "REJECTED", label: "Rejected", key: "REJECTED" },
   { value: "CANCELLED", label: "Cancelled", key: "CANCELLED" },
 ];

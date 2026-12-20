@@ -103,7 +103,7 @@ const custId = d1.json.customerId;
 
 // 4. workflow
 const id1 = e1.json.id;
-check((await a.post(`/api/enquiries/${id1}/status`, { to: "ACCEPTED" })).status === 400, "RECEIVED -> ACCEPTED directly -> 400");
+check((await a.post(`/api/enquiries/${id1}/status`, { to: "IN_PROGRESS" })).status === 400, "RECEIVED -> IN_PROGRESS (accept) directly -> 400");
 check((await a.post(`/api/enquiries/${id1}/status`, { to: "QUOTED" })).status === 400, "quote without Zoho quote no. -> 400");
 const q0 = await a.post(`/api/enquiries/${id1}/status`, { to: "QUOTED", quoteNo: "QT-000101" });
 check(q0.json?.revisionNo === 0 && q0.json?.quoteNo === "QT-000101", "RECEIVED -> QUOTED (R0) with quote no.", q0);
@@ -111,18 +111,45 @@ check((await a.post(`/api/enquiries/${id1}/status`, { to: "QUOTED", remarks: "pr
 check((await a.post(`/api/enquiries/${id1}/status`, { to: "QUOTED", quoteNo: "QT-000101", remarks: "price revised" })).json?.revisionNo === 1, "revise -> R1 (same quote no.)");
 const q2 = await a.post(`/api/enquiries/${id1}/status`, { to: "QUOTED", quoteNo: "QT-000145" });
 check(q2.json?.revisionNo === 2 && q2.json?.quoteNo === "QT-000145", "revise -> R2 (new quote no.)", q2);
-const acc = await a.post(`/api/enquiries/${id1}/status`, { to: "ACCEPTED" });
-check(acc.json?.status === "ACCEPTED" && acc.json?.quoteNo === "QT-000145", "accept keeps the current quote no.", acc);
-const hist = (await a.get(`/api/enquiries/${id1}`)).json?.history ?? [];
+check((await a.post(`/api/enquiries/${id1}/status`, { to: "ACCEPTED" })).status === 400, "old ACCEPTED status -> 400");
+const acc = await a.post(`/api/enquiries/${id1}/status`, { to: "IN_PROGRESS" });
+check(acc.json?.status === "IN_PROGRESS" && acc.json?.quoteNo === "QT-000145", "accept -> IN_PROGRESS, keeps the current quote no.", acc);
+const d1a = (await a.get(`/api/enquiries/${id1}`)).json;
+const hist = d1a?.history ?? [];
 check(
   hist.map((h) => h.quoteNo ?? "-").join(",") === "-,QT-000101,QT-000101,QT-000145,QT-000145",
   "history records the quote no. at every step",
   hist.map((h) => h.quoteNo),
 );
 check((await a.get(`/api/enquiries?q=QT-000145`)).json?.items?.some((r) => r.id === id1), "search by Zoho quote no.");
-check((await a.post(`/api/enquiries/${id1}/status`, { to: "QUOTED", quoteNo: "QT-1" })).status === 409, "change after accept -> 409");
-check((await a.patch(`/api/enquiries/${id1}`, { scopeOfWork: "edit" })).status === 409, "edit after accept -> 409");
+check(d1a?.actions?.map((x) => x.action).join() === "HOLD,COMPLETE,CANCEL", "in-progress actions: hold / complete / cancel", d1a?.actions);
+check((await a.post(`/api/enquiries/${id1}/status`, { to: "QUOTED", quoteNo: "QT-1" })).status === 400, "re-quote after accept -> 400");
+check((await a.patch(`/api/enquiries/${id1}`, { scopeOfWork: "edit while in progress" })).status === 200, "in-progress project is editable");
+check((await a.post(`/api/enquiries/${id1}/status`, { to: "CANCELLED" })).status === 400, "cancel project without reason -> 400");
+
+// dashboard pipeline: the accepted project is under "Projects in progress", since its acceptance
+const pipelineA = async () => (await admin.get(`/api/dashboard?salespersonId=${ea.json.id}`)).json?.pipeline;
+let pl = await pipelineA();
+const p1 = pl?.inProgress?.find((r) => r.id === id1);
+check(
+  p1?.since === hist.at(-1)?.changedAt && p1?.products?.join() === `Fit-out ${stamp}` && !pl.quotesPending.some((r) => r.id === id1),
+  "accepted project listed in Projects in progress (product, since = acceptance)",
+  p1,
+);
+
+const hold = await a.post(`/api/enquiries/${id1}/status`, { to: "ON_HOLD", remarks: "Site not ready" });
+check(hold.json?.status === "ON_HOLD", "IN_PROGRESS -> ON_HOLD", hold);
+pl = await pipelineA();
+check(!pl?.inProgress?.some((r) => r.id === id1), "on-hold project leaves Projects in progress");
+check((await a.post(`/api/enquiries/${id1}/status`, { to: "COMPLETED" })).status === 400, "complete while on hold -> 400 (resume first)");
+check((await a.post(`/api/enquiries/${id1}/status`, { to: "IN_PROGRESS" })).json?.status === "IN_PROGRESS", "resume ON_HOLD -> IN_PROGRESS");
+check((await a.post(`/api/enquiries/${id1}/status`, { to: "COMPLETED" })).json?.status === "COMPLETED", "IN_PROGRESS -> COMPLETED");
+check((await a.post(`/api/enquiries/${id1}/status`, { to: "ON_HOLD" })).status === 409, "change after completion -> 409");
+check((await a.patch(`/api/enquiries/${id1}`, { scopeOfWork: "edit" })).status === 409, "edit after completion -> 409");
 check((await a.del(`/api/enquiries/${id1}`)).status === 403, "employee cannot delete (closed) enquiry");
+const ro1 = await admin.post(`/api/enquiries/${id1}/reopen`, { remarks: "snag list" });
+check(ro1.json?.status === "IN_PROGRESS", "admin reopens completed project -> back to IN_PROGRESS", ro1);
+check((await a.post(`/api/enquiries/${id1}/status`, { to: "COMPLETED" })).json?.status === "COMPLETED", "complete again");
 
 const e2 = await a.post("/api/enquiries", { ...base, customerId: custId });
 const id2 = e2.json.id;
@@ -142,7 +169,7 @@ check((await a.post(`/api/enquiries/${e3.json.id}/status`, { to: "CANCELLED", re
 const e4 = await a.post("/api/enquiries", { ...base, customerId: custId });
 await a.post(`/api/enquiries/${e4.json.id}/status`, { to: "QUOTED", quoteNo: "QT-000104" });
 const [r1, r2] = await Promise.all([
-  a.post(`/api/enquiries/${e4.json.id}/status`, { to: "ACCEPTED" }),
+  a.post(`/api/enquiries/${e4.json.id}/status`, { to: "IN_PROGRESS" }),
   a.post(`/api/enquiries/${e4.json.id}/status`, { to: "REJECTED", lostReason: "x" }),
 ]);
 check([r1.status, r2.status].sort().join() === "200,409", "concurrent accept+reject -> one wins, other 409", [r1.status, r2.status]);
@@ -174,25 +201,32 @@ check(adl.json.items.every((r) => r.salesperson?.name === "Emp A"), "admin sales
 
 // export (admin only, PDF report)
 check((await a.get(`/api/enquiries/export`)).status === 403, "employee cannot export -> 403");
-const exRes = await fetch(`${BASE}/api/enquiries/export?salespersonId=${ea.json.id}&status=ACCEPTED`, { headers: { cookie: admin.cookie() } });
+const exRes = await fetch(`${BASE}/api/enquiries/export?salespersonId=${ea.json.id}&status=COMPLETED`, { headers: { cookie: admin.cookie() } });
 const exPdf = Buffer.from(await exRes.arrayBuffer());
 check(exRes.status === 200 && exRes.headers.get("content-type") === "application/pdf", "admin export -> PDF", exRes.status);
 check(exPdf.subarray(0, 5).toString() === "%PDF-" && exPdf.length > 2000, "export body is a PDF", exPdf.length);
 check(/attachment; filename="enquiry-report_.+\.pdf"/.test(exRes.headers.get("content-disposition") ?? ""), "export is a download");
 check((await admin.get(`/api/enquiries/export?status=NOPE`)).status === 400, "export rejects a bad status -> 400");
+check((await admin.get(`/api/enquiries/export?status=ACCEPTED`)).status === 400, "export rejects the old ACCEPTED status -> 400");
 
-// 6. dashboard: A has 1 won, 1 lost, 1 cancelled, + e4 (won or lost, then deleted -> excluded)
+// 6. dashboard: A has 1 won (completed), 1 lost, 1 cancelled, + e4 (won or lost, then deleted -> excluded)
 const ad = (await admin.get(`/api/dashboard/employees/${ea.json.id}`)).json;
-check(ad.kpis.ACCEPTED === 1 && ad.kpis.REJECTED === 1 && ad.kpis.CANCELLED === 1, "per-employee counts", ad.kpis);
+check(ad.kpis.won === 1 && ad.kpis.COMPLETED === 1 && ad.kpis.REJECTED === 1 && ad.kpis.CANCELLED === 1, "per-employee counts", ad.kpis);
+check(ad.pipeline === undefined, "per-employee page has no pipeline tables");
 check(ad.kpis.conversionRate === 33.3 && ad.kpis.winRate === 50, "conversion 33.3% / win 50%", ad.kpis);
 check(ad.kpis.avgRevisions === 1, "avg revisions (2+0)/2 = 1", ad.kpis.avgRevisions);
 check(ad.topLostReasons[0]?.reason === "Price too high", "top lost reason");
 const mine = (await a.get("/api/dashboard?salespersonId=999999")).json;
 // 4 = id1 (won), id2 (lost), e3 (cancelled), e6 (open, quoted by B but still A's)
 check(mine.salespersonId === ea.json.id && mine.kpis.total === 4, "employee dashboard forced to own scope", mine.kpis);
+check(
+  mine.pipeline?.quotesPending?.map((r) => r.id).join() === String(e6.json.id) && mine.pipeline?.inProgress?.length === 0,
+  "Quotes pending = A's quoted enquiry; no projects in progress",
+  mine.pipeline,
+);
 const perf = (await admin.get("/api/dashboard/employees")).json;
 const rowA = perf.find((r) => r.id === ea.json.id);
-check(rowA?.ACCEPTED === 1 && rowA?.winRate === 50, "employee performance table row", rowA);
+check(rowA?.won === 1 && rowA?.winRate === 50, "employee performance table row", rowA);
 
 // 7. page guards (proxy)
 const page = async (c, path) => {

@@ -45,6 +45,8 @@
   --color-chart-3: var(--chart-3);
   --color-chart-4: var(--chart-4);
   --color-chart-5: var(--chart-5);
+  --color-chart-6: var(--chart-6);
+  --color-chart-7: var(--chart-7);
 
   /* sidebar + app header shell */
   --color-sidebar: var(--sidebar);
@@ -63,9 +65,15 @@
   --color-status-quoted-bg: var(--status-quoted-bg);
   --color-status-quoted-fg: var(--status-quoted-fg);
   --color-status-quoted-border: var(--status-quoted-border);
-  --color-status-accepted-bg: var(--status-accepted-bg);
-  --color-status-accepted-fg: var(--status-accepted-fg);
-  --color-status-accepted-border: var(--status-accepted-border);
+  --color-status-progress-bg: var(--status-progress-bg);
+  --color-status-progress-fg: var(--status-progress-fg);
+  --color-status-progress-border: var(--status-progress-border);
+  --color-status-hold-bg: var(--status-hold-bg);
+  --color-status-hold-fg: var(--status-hold-fg);
+  --color-status-hold-border: var(--status-hold-border);
+  --color-status-completed-bg: var(--status-completed-bg);
+  --color-status-completed-fg: var(--status-completed-fg);
+  --color-status-completed-border: var(--status-completed-border);
   --color-status-rejected-bg: var(--status-rejected-bg);
   --color-status-rejected-fg: var(--status-rejected-fg);
   --color-status-rejected-border: var(--status-rejected-border);
@@ -140,12 +148,15 @@
   --input: oklch(0.92 0.004 286.32);
   --ring: oklch(0.705 0.015 286.067);
 
-  /* blue = received/total, amber = quoted, green = won, red = lost, zinc = cancelled */
+  /* blue = received/total, amber = quoted, green = won/completed, red = lost, zinc = cancelled,
+     cyan = in progress, purple = on hold */
   --chart-1: oklch(0.623 0.214 259.815);
   --chart-2: oklch(0.769 0.188 70.08);
   --chart-3: oklch(0.627 0.194 149.214);
   --chart-4: oklch(0.577 0.245 27.325);
   --chart-5: oklch(0.705 0.015 286.067);
+  --chart-6: oklch(0.609 0.126 221.723);
+  --chart-7: oklch(0.627 0.265 303.9);
 
   --sidebar: #fafafa;
   --sidebar-foreground: oklch(0.141 0.005 285.823);
@@ -162,9 +173,15 @@
   --status-quoted-bg: oklch(0.987 0.022 95.277);
   --status-quoted-fg: oklch(0.555 0.163 48.998);
   --status-quoted-border: oklch(0.924 0.12 95.746);
-  --status-accepted-bg: oklch(0.982 0.018 155.826);
-  --status-accepted-fg: oklch(0.527 0.154 150.069);
-  --status-accepted-border: oklch(0.925 0.084 155.995);
+  --status-progress-bg: oklch(0.984 0.019 200.873);
+  --status-progress-fg: oklch(0.52 0.105 223.128);
+  --status-progress-border: oklch(0.917 0.08 205.041);
+  --status-hold-bg: oklch(0.977 0.014 308.299);
+  --status-hold-fg: oklch(0.496 0.265 301.924);
+  --status-hold-border: oklch(0.902 0.063 306.703);
+  --status-completed-bg: oklch(0.982 0.018 155.826);
+  --status-completed-fg: oklch(0.527 0.154 150.069);
+  --status-completed-border: oklch(0.925 0.084 155.995);
   --status-rejected-bg: oklch(0.971 0.013 17.38);
   --status-rejected-fg: oklch(0.505 0.213 27.518);
   --status-rejected-border: oklch(0.885 0.062 18.334);
@@ -172,9 +189,9 @@
   --status-cancelled-fg: oklch(0.442 0.017 285.786);
   --status-cancelled-border: oklch(0.92 0.004 286.32);
 
-  --success-bg: var(--status-accepted-bg);
-  --success-fg: var(--status-accepted-fg);
-  --success-border: var(--status-accepted-border);
+  --success-bg: var(--status-completed-bg);
+  --success-fg: var(--status-completed-fg);
+  --success-border: var(--status-completed-border);
 
   --tag-enquiry-bg: oklch(0.943 0.029 294.588);
   --tag-enquiry-bg-hover: oklch(0.894 0.057 293.283);
@@ -239,6 +256,8 @@
   --chart-3: oklch(0.723 0.19 149.6);
   --chart-4: oklch(0.668 0.22 25.3);
   --chart-5: oklch(0.6 0.016 286);
+  --chart-6: oklch(0.715 0.143 215.221);
+  --chart-7: oklch(0.714 0.203 305.504);
 
   --sidebar: oklch(0.17 0.005 285.8);
   --sidebar-foreground: oklch(0.985 0 0);
@@ -256,9 +275,15 @@
   --status-quoted-bg: oklch(0.769 0.188 70.08 / 16%);
   --status-quoted-fg: oklch(0.879 0.169 91.605);
   --status-quoted-border: oklch(0.769 0.188 70.08 / 40%);
-  --status-accepted-bg: oklch(0.723 0.219 149.579 / 16%);
-  --status-accepted-fg: oklch(0.871 0.15 154.449);
-  --status-accepted-border: oklch(0.723 0.219 149.579 / 40%);
+  --status-progress-bg: oklch(0.715 0.143 215.221 / 16%);
+  --status-progress-fg: oklch(0.865 0.127 207.078);
+  --status-progress-border: oklch(0.715 0.143 215.221 / 40%);
+  --status-hold-bg: oklch(0.627 0.265 303.9 / 16%);
+  --status-hold-fg: oklch(0.827 0.119 306.383);
+  --status-hold-border: oklch(0.627 0.265 303.9 / 40%);
+  --status-completed-bg: oklch(0.723 0.219 149.579 / 16%);
+  --status-completed-fg: oklch(0.871 0.15 154.449);
+  --status-completed-border: oklch(0.723 0.219 149.579 / 40%);
   --status-rejected-bg: oklch(0.637 0.237 25.331 / 16%);
   --status-rejected-fg: oklch(0.808 0.114 19.571);
   --status-rejected-border: oklch(0.637 0.237 25.331 / 40%);
@@ -266,9 +291,9 @@
   --status-cancelled-fg: oklch(0.785 0.012 286);
   --status-cancelled-border: oklch(1 0 0 / 16%);
 
-  --success-bg: var(--status-accepted-bg);
-  --success-fg: var(--status-accepted-fg);
-  --success-border: var(--status-accepted-border);
+  --success-bg: var(--status-completed-bg);
+  --success-fg: var(--status-completed-fg);
+  --success-border: var(--status-completed-border);
 
   --tag-enquiry-bg: oklch(0.606 0.25 292.717 / 18%);
   --tag-enquiry-bg-hover: oklch(0.606 0.25 292.717 / 28%);

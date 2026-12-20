@@ -110,7 +110,7 @@ export const enquiryExportQuery = enquiryListQuery.pick({ status: true, salesper
 
 export const statusChangeSchema = z
   .object({
-    to: z.enum(["QUOTED", "ACCEPTED", "REJECTED", "CANCELLED"]),
+    to: z.enum(["QUOTED", "IN_PROGRESS", "ON_HOLD", "COMPLETED", "REJECTED", "CANCELLED"]),
     remarks: opt(1000),
     lostReason: opt(500),
     quoteNo: opt(50), // Zoho quotation number

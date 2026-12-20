@@ -1,4 +1,5 @@
 "use client";
+import Link from "next/link";
 import { useState } from "react";
 import { CheckCircle2, Clock, FileText, TrendingUp } from "lucide-react";
 import { Area, AreaChart, Bar, BarChart, CartesianGrid, Cell, Label, Pie, PieChart, XAxis, YAxis } from "recharts";
@@ -15,14 +16,18 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useIsMobile } from "@/hooks/use-mobile";
+import { ENQUIRY_STATUSES as STATUSES } from "@/lib/constants";
 import type { Json } from "./api";
+import { customerLabel } from "./customer";
+import { WorkTypeTags } from "./EnquiryNo";
 import { STATUS_COLOR } from "./StatusControl";
 
-const STATUSES = ["RECEIVED", "QUOTED", "ACCEPTED", "REJECTED", "CANCELLED"] as const;
 const STATUS_NAME: Record<string, string> = {
   RECEIVED: "Received",
   QUOTED: "Quoted",
-  ACCEPTED: "Accepted",
+  IN_PROGRESS: "In progress",
+  ON_HOLD: "On hold",
+  COMPLETED: "Completed",
   REJECTED: "Rejected",
   CANCELLED: "Cancelled",
 };
@@ -72,7 +77,8 @@ function Kpi({
 }
 
 export function Kpis({ k }: { k: Json }) {
-  const closed = k.ACCEPTED + k.REJECTED + k.CANCELLED;
+  // Closed = decided (won, rejected or cancelled): everything past the enquiry stage.
+  const closed = k.total - k.open;
   return (
     <section aria-label="Key metrics" className="grid grid-cols-2 gap-3 *:min-w-0 md:gap-4 lg:grid-cols-4">
       <Kpi tone="blue" title="Total enquiries" value={k.total} sub={`${k.open} open · ${closed} closed`} icon={FileText} />
@@ -201,7 +207,7 @@ export function StatusDonut({ k }: { k: Json }) {
 
 const leadConfig = {
   total: { label: "Total", color: "var(--chart-1)" },
-  ACCEPTED: { label: "Won", color: "var(--chart-3)" },
+  won: { label: "Won", color: "var(--chart-3)" },
 } satisfies ChartConfig;
 
 // Disabled lead sources are left out of the chart (they still count in the KPIs and the breakdown table).
@@ -224,7 +230,7 @@ export function LeadSourceChart({ rows: all }: { rows: Json[] }) {
               <YAxis allowDecimals={false} tickLine={false} axisLine={false} width={32} />
               <ChartTooltip cursor={false} content={<ChartTooltipContent indicator="dashed" />} />
               <Bar dataKey="total" fill="var(--color-total)" radius={4} />
-              <Bar dataKey="ACCEPTED" fill="var(--color-ACCEPTED)" radius={4} />
+              <Bar dataKey="won" fill="var(--color-won)" radius={4} />
               <ChartLegend content={<ChartLegendContent />} />
             </BarChart>
           </ChartContainer>
@@ -268,6 +274,135 @@ export function LostReasonsChart({ rows, rejected }: { rows: Json[]; rejected: n
         )}
       </CardContent>
     </Card>
+  );
+}
+
+// ---------- pipeline tables: quotes pending / projects in progress (main dashboard only) ----------
+
+/** Whole local calendar days from `iso` to today (round() absorbs DST's 23/25-hour days). */
+function daysSince(iso: string) {
+  const d = new Date(iso);
+  const now = new Date();
+  const start = new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+  return Math.max(0, Math.round((today - start) / 86_400_000));
+}
+
+function Since({ iso, className = "" }: { iso: string; className?: string }) {
+  const n = daysSince(iso);
+  return (
+    <div className={`grid shrink-0 ${className}`}>
+      {/* Local date (the timestamp's UTC date can be a day off). */}
+      <span className="font-medium tabular-nums">
+        {new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })}
+      </span>
+      <span className="text-xs text-muted-foreground tabular-nums">
+        {n === 0 ? "Today" : n === 1 ? "Yesterday" : `${n} days ago`}
+      </span>
+    </div>
+  );
+}
+
+/** Company first, contact under it; links to the enquiry (`stretch` = whole mobile row is the tap target). */
+function ClientCell({ r, stretch = false }: { r: Json; stretch?: boolean }) {
+  const c = customerLabel(r.customer);
+  return (
+    <div className="grid min-w-0">
+      <Link
+        href={`/enquiries/${r.id}`}
+        title={`${c.title} · ${r.enquiryNo}`}
+        className={`truncate font-medium hover:underline ${stretch ? "after:absolute after:inset-0" : ""}`}
+      >
+        {c.title}
+      </Link>
+      {c.contact && <span className="truncate text-xs text-muted-foreground">{c.contact}</span>}
+    </div>
+  );
+}
+
+const productTags = (r: Json) => (r.products as string[]).map((name, i) => ({ id: i, name }));
+
+function PipelineTable({ title, description, empty, rows }: { title: string; description: string; empty: string; rows: Json[] }) {
+  return (
+    <Card className="min-w-0">
+      <CardHeader>
+        <CardTitle>{title}</CardTitle>
+        <CardDescription>{description}</CardDescription>
+      </CardHeader>
+      <CardContent>
+        {rows.length === 0 ? (
+          <Empty>{empty}</Empty>
+        ) : (
+          <>
+            {/* mobile: list rows instead of a table */}
+            <ul className="grid max-h-96 divide-y overflow-y-auto md:hidden">
+              {rows.map((r) => (
+                <li key={r.id} className="relative grid gap-2 py-3 first:pt-0 last:pb-0">
+                  <div className="flex items-start justify-between gap-3">
+                    <ClientCell r={r} stretch />
+                    <Since iso={r.since} className="text-right" />
+                  </div>
+                  <WorkTypeTags items={productTags(r)} max={3} />
+                </li>
+              ))}
+            </ul>
+            {/* desktop: the table scrolls inside the card (sticky header) once it grows past ~7 rows */}
+            <div className="max-md:hidden [&>[data-slot=table-container]]:max-h-80 [&>[data-slot=table-container]]:overflow-y-auto">
+              <Table className="table-fixed">
+                <colgroup>
+                  <col className="w-[38%]" />
+                  <col />
+                  <col className="w-32" />
+                </colgroup>
+                <TableHeader className="sticky top-0 z-10 bg-card">
+                  <TableRow className="hover:bg-transparent">
+                    <TableHead>Client name</TableHead>
+                    <TableHead>Product</TableHead>
+                    <TableHead>Since</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {rows.map((r) => (
+                    <TableRow key={r.id}>
+                      <TableCell className="py-2.5">
+                        <ClientCell r={r} />
+                      </TableCell>
+                      <TableCell>
+                        <WorkTypeTags items={productTags(r)} />
+                      </TableCell>
+                      <TableCell>
+                        <Since iso={r.since} />
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </div>
+          </>
+        )}
+      </CardContent>
+    </Card>
+  );
+}
+
+const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+
+export function Pipeline({ p }: { p: Json }) {
+  return (
+    <div className="grid gap-4 *:min-w-0 lg:grid-cols-2">
+      <PipelineTable
+        title="Quotes pending"
+        description={`${plural(p.quotesPending.length, "quote", "quotes")} awaiting the customer's decision · oldest first`}
+        empty="No quotes pending"
+        rows={p.quotesPending}
+      />
+      <PipelineTable
+        title="Projects in progress"
+        description={`${plural(p.inProgress.length, "accepted project", "accepted projects")} under way · oldest first`}
+        empty="No projects in progress"
+        rows={p.inProgress}
+      />
+    </div>
   );
 }
 
@@ -348,6 +483,8 @@ export function DashboardBody({ d }: { d: Json }) {
     // *:min-w-0 on every grid: wide charts/tables scroll inside their card instead of widening the page.
     <div className="grid gap-6 *:min-w-0">
       <Kpis k={d.kpis} />
+      {/* Only /api/dashboard sends `pipeline`, so the per-employee page is unchanged. */}
+      {d.pipeline && <Pipeline p={d.pipeline} />}
       <div className="grid gap-4 *:min-w-0 lg:grid-cols-3">
         <div className="min-w-0 lg:col-span-2">
           <TrendChart monthly={d.monthly} />

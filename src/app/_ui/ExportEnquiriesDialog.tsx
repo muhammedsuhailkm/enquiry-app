@@ -21,7 +21,9 @@ const STATUS_OPTIONS = [
   { value: "all", label: "All statuses" },
   { value: "RECEIVED", label: "Received" },
   { value: "QUOTED", label: "Quoted" },
-  { value: "ACCEPTED", label: "Accepted (won)" },
+  { value: "IN_PROGRESS", label: "In progress (accepted)" },
+  { value: "ON_HOLD", label: "On hold" },
+  { value: "COMPLETED", label: "Completed" },
   { value: "REJECTED", label: "Rejected (lost)" },
   { value: "CANCELLED", label: "Cancelled" },
 ];

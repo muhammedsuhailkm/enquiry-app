@@ -12,14 +12,18 @@ Backend APIs are complete; UI: Tailwind v4 + shadcn/ui (`src/components/ui`) + R
 4. `npm run db:migrate` (dev) / `npm run db:deploy` (prod) - create tables
 5. `npm run db:seed` - admin account, work-scope catalogue, lead sources (idempotent)
 6. `npm run dev` → http://localhost:5678, login with the seeded admin
-7. Optional: `npm run test:e2e -- http://localhost:5678` (58 API/guard checks; creates test data)
+7. Optional: `npm run test:e2e -- http://localhost:5678` (90 API/guard checks; creates test data)
 
 ## Status workflow (`src/lib/constants.ts` TRANSITIONS)
 | From | Allowed next |
 |---|---|
 | RECEIVED | QUOTED, CANCELLED (reason required) |
-| QUOTED | ACCEPTED, REJECTED (lost reason required), QUOTED (= revision, Rev+1), CANCELLED (reason required) |
-| ACCEPTED / REJECTED / CANCELLED | closed - admin-only `POST /api/enquiries/:id/reopen` |
+| QUOTED | IN_PROGRESS (= "Mark as accepted", won), REJECTED (lost reason required), QUOTED (= revision, Rev+1), CANCELLED (reason required) |
+| IN_PROGRESS | ON_HOLD (optional reason), COMPLETED, CANCELLED (reason required) |
+| ON_HOLD | IN_PROGRESS (resume), CANCELLED (reason required) |
+| COMPLETED / REJECTED / CANCELLED | closed - admin-only `POST /api/enquiries/:id/reopen` (back to the status before closing) |
+
+Won = IN_PROGRESS + ON_HOLD + COMPLETED. The dashboard's "Quotes pending" (QUOTED) and "Projects in progress" (IN_PROGRESS) tables come from `pipeline` in `GET /api/dashboard`.
 
 ## API (all JSON, session cookie required; errors `{ error, details }` with 400/401/403/404/409)
 | Endpoint | Notes |

@@ -7,6 +7,7 @@ import type { ReactElement } from "react";
 import type { z } from "zod";
 import { prisma } from "./db";
 import type { Prisma } from "@/generated/prisma/client";
+import { ENQUIRY_STATUSES, type EnquiryStatus } from "./constants";
 import { companyInfo, reportTimeZone } from "./company";
 import { dateRange } from "./dates";
 import { EnquiryReport, type ReportData } from "./pdf/enquiry-report";
@@ -16,15 +17,17 @@ import { flattenWorkTypes, workTypesSelect } from "./work-scope";
 type ExportFilter = z.output<typeof enquiryExportQuery>;
 
 /** Short status names for the report ("Quoted (Rev 2)" keeps the revision visible). */
-const STATUS_NAME: Record<string, string> = {
+const STATUS_NAME: Record<EnquiryStatus, string> = {
   RECEIVED: "Received",
   QUOTED: "Quoted",
-  ACCEPTED: "Won",
+  IN_PROGRESS: "In progress",
+  ON_HOLD: "On hold",
+  COMPLETED: "Completed",
   REJECTED: "Lost",
   CANCELLED: "Cancelled",
 };
 const statusLabel = (status: string, rev: number) =>
-  status === "QUOTED" && rev > 0 ? `Quoted (Rev ${rev})` : (STATUS_NAME[status] ?? status);
+  status === "QUOTED" && rev > 0 ? `Quoted (Rev ${rev})` : (STATUS_NAME[status as EnquiryStatus] ?? status);
 
 const fmtDay = (iso: string) =>
   new Date(`${iso}T00:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
@@ -80,8 +83,8 @@ export async function enquiriesPdf(f: ExportFilter) {
     loadLogo(),
   ]);
 
-  const counts = { total: rows.length, RECEIVED: 0, QUOTED: 0, ACCEPTED: 0, REJECTED: 0, CANCELLED: 0 };
-  for (const r of rows) if (r.status in counts) counts[r.status as keyof typeof counts]++;
+  const counts = { total: rows.length, ...Object.fromEntries(ENQUIRY_STATUSES.map((s) => [s, 0])) } as ReportData["counts"];
+  for (const r of rows) if ((ENQUIRY_STATUSES as readonly string[]).includes(r.status)) counts[r.status as EnquiryStatus]++;
 
   const data: ReportData = {
     company: companyInfo(),
